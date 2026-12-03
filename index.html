@@ -1,0 +1,497 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  LayoutDashboard,
+  PlusCircle,
+  Tag,
+  QrCode,
+  TrendingUp,
+  X,
+  Calendar,
+  ArrowDownLeft,
+  ChevronDown,
+  Pencil,
+  Trash2
+} from 'lucide-react';
+
+const STORAGE_KEY = 'gestao_gastos_v2';
+const DEFAULT_CATEGORIES = ['Alimentação', 'Carro', 'Lazer', 'Material', 'Outros'];
+const DEFAULT_LIMITS = { p: 450, e: 700 };
+const CHART_COLORS = ['#ef4444', '#facc15', '#2dd4bf', '#a855f7', '#60a5fa', '#f97316', '#ec4899', '#84cc16'];
+const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+const getLocalYearMonth = (date = new Date()) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+};
+
+const getLocalToday = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const shiftYearMonth = (ymStr, deltaMonths) => {
+  const [year, month] = ymStr.split('-').map(Number);
+  const d = new Date(year, month - 1 + deltaMonths, 1);
+  return getLocalYearMonth(d);
+};
+
+const FinanceApp = () => {
+  const [context, setContext] = useState('p');
+  const [currentMonth, setCurrentMonth] = useState(() => getLocalYearMonth());
+  const [activeTab, setActiveTab] = useState('resumo');
+  const [expandedCategories, setExpandedCategories] = useState({});
+  const [entries, setEntries] = useState([]);
+  const [limits, setLimits] = useState(DEFAULT_LIMITS);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [isDemo, setIsDemo] = useState(false);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [newCatName, setNewCatName] = useState('');
+  const [formData, setFormData] = useState({
+    item: '',
+    q: 1,
+    p: '',
+    c: DEFAULT_CATEGORIES[0],
+    s: '',
+    d: getLocalToday()
+  });
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [impactCategory, setImpactCategory] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [selectedMonthValue, setSelectedMonthValue] = useState(null);
+
+  const loadDemoData = () => {
+    const now = new Date();
+    const m0 = getLocalYearMonth(now);
+    const m1 = getLocalYearMonth(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const m2 = getLocalYearMonth(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+
+    const demoEntries = [
+      { id: 1, t: 'p', d: `${m0}-05`, i: 'Arroz', q: 1, p: 25.5, c: 'Alimentação', s: 'Mercado A' },
+      { id: 2, t: 'p', d: `${m0}-10`, i: 'Café', q: 2, p: 15.0, c: 'Alimentação', s: 'Mercado B' },
+      { id: 5, t: 'p', d: `${m0}-12`, i: 'Gasolina', q: 1, p: 250.0, c: 'Carro', s: 'Posto Shell' },
+      { id: 6, t: 'p', d: `${m0}-14`, i: 'Seguro Mensal', q: 1, p: 180.0, c: 'Carro', s: 'Porto Seguro' },
+      { id: 7, t: 'p', d: `${m0}-18`, i: 'Cinema', q: 2, p: 45.0, c: 'Lazer', s: 'Cinemark' },
+      { id: 101, t: 'p', d: `${m1}-02`, i: 'Revisão Geral', q: 1, p: 850.0, c: 'Carro', s: 'Oficina Premium' },
+      { id: 102, t: 'p', d: `${m1}-05`, i: 'Pneu Novo', q: 2, p: 400.0, c: 'Carro', s: 'AutoCenter' },
+      { id: 103, t: 'p', d: `${m1}-10`, i: 'Supermercado', q: 1, p: 600.0, c: 'Alimentação', s: 'Hipermercado' },
+      { id: 104, t: 'e', d: `${m1}-15`, i: 'Notebook', q: 1, p: 3500.0, c: 'Material', s: 'TechStore' },
+      { id: 105, t: 'p', d: `${m1}-20`, i: 'Jantar Especial', q: 1, p: 200.0, c: 'Lazer', s: 'Restaurante Luxo' },
+      { id: 201, t: 'p', d: `${m2}-05`, i: 'Arroz', q: 1, p: 22.0, c: 'Alimentação', s: 'Mercado A' },
+      { id: 202, t: 'p', d: `${m2}-12`, i: 'Gasolina', q: 1, p: 200.0, c: 'Carro', s: 'Posto Shell' },
+      { id: 203, t: 'p', d: `${m2}-15`, i: 'Streaming', q: 1, p: 35.0, c: 'Lazer', s: 'Netflix' },
+      { id: 204, t: 'p', d: `${m2}-20`, i: 'Lanche', q: 1, p: 30.0, c: 'Alimentação', s: 'Lanchonete' }
+    ];
+    setEntries(demoEntries);
+    setIsDemo(true);
+  };
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setEntries(Array.isArray(parsed.entries) ? parsed.entries : []);
+        setLimits(parsed.b || DEFAULT_LIMITS);
+        if (Array.isArray(parsed.cats) && parsed.cats.length > 0) {
+          setCategories(parsed.cats);
+        }
+        setIsDemo(Boolean(parsed.isDemo));
+      } else {
+        loadDemoData();
+      }
+    } catch (e) {
+      console.error('Erro ao carregar localStorage:', e);
+      loadDemoData();
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ entries, b: limits, cats: categories, isDemo })
+      );
+    } catch (e) {
+      console.error('Erro ao salvar localStorage:', e);
+    }
+  }, [entries, limits, categories, isDemo]);
+
+  const clearDemo = () => {
+    setEntries([]);
+    setIsDemo(false);
+  };
+
+  const filteredEntries = useMemo(
+    () => entries.filter((e) => e.t === context && e.d.startsWith(currentMonth)),
+    [entries, context, currentMonth]
+  );
+
+  const totalMonth = useMemo(
+    () => filteredEntries.reduce((acc, e) => acc + Number(e.q) * Number(e.p), 0),
+    [filteredEntries]
+  );
+
+  const categoryTotals = useMemo(() => {
+    const totals = {};
+    filteredEntries.forEach((e) => {
+      totals[e.c] = (totals[e.c] || 0) + Number(e.q) * Number(e.p);
+    });
+    return Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  }, [filteredEntries]);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setFormData({
+      item: '',
+      q: 1,
+      p: '',
+      c: categories[0] || 'Alimentação',
+      s: '',
+      d: getLocalToday()
+    });
+  };
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    const qty = parseFloat(formData.q);
+    const price = parseFloat(formData.p);
+    if (!formData.item.trim() || Number.isNaN(qty) || qty <= 0 || Number.isNaN(price) || price < 0) {
+      return;
+    }
+
+    if (editingId) {
+      setEntries((prev) =>
+        prev.map((en) =>
+          en.id === editingId
+            ? {
+                ...en,
+                i: formData.item.trim(),
+                q: qty,
+                p: price,
+                c: formData.c,
+                s: formData.s.trim(),
+                d: formData.d
+              }
+            : en
+        )
+      );
+    } else {
+      const newEntry = {
+        id: Date.now(),
+        t: context,
+        d: formData.d,
+        i: formData.item.trim(),
+        q: qty,
+        p: price,
+        c: formData.c,
+        s: formData.s.trim()
+      };
+      setEntries((prev) => [newEntry, ...prev]);
+    }
+
+    setIsDemo(false);
+    setIsModalOpen(false);
+    resetForm();
+  };
+
+  const handleScan = () => {
+    setIsScanning(true);
+    setTimeout(() => {
+      setFormData({
+        item: 'Compra NF-e Automática',
+        q: 1,
+        p: 120.5,
+        c: categories.includes('Alimentação') ? 'Alimentação' : categories[0] || 'Outros',
+        s: 'Supermercado Digital',
+        d: getLocalToday()
+      });
+      setIsScanning(false);
+    }, 1500);
+  };
+
+  const handleDelete = (id) => {
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+  };
+
+  const handleEdit = (entry) => {
+    setEditingId(entry.id);
+    setFormData({
+      item: entry.i,
+      q: entry.q,
+      p: entry.p,
+      c: entry.c,
+      s: entry.s,
+      d: entry.d
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleRemoveCategory = (catToRemove) => {
+    const updated = categories.filter((c) => c !== catToRemove);
+    const fallbackCat = updated[0] || 'Outros';
+    setCategories(updated);
+    if (formData.c === catToRemove) {
+      setFormData((prev) => ({ ...prev, c: fallbackCat }));
+    }
+  };
+
+  const formatBRL = (val) =>
+    Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  const prevMonthStr = useMemo(() => shiftYearMonth(currentMonth, -1), [currentMonth]);
+
+  return (
+    <div className="min-h-screen bg-[#0f1115] text-slate-200 font-sans pb-24 max-w-md mx-auto">
+      <header className="p-5">
+        <div className="bg-gradient-to-br from-[#0b2530] to-[#0f5a56] p-6 rounded-[24px] shadow-xl">
+          <p className="text-teal-300 text-[10px] font-bold uppercase tracking-widest mb-1">
+            Controle Financeiro
+          </p>
+          <h1 className="text-2xl font-bold text-white">Gestão de Gastos</h1>
+        </div>
+      </header>
+
+      <div className="px-5">
+        {isDemo && (
+          <div className="mb-6 p-4 bg-[#1a1d23] border border-teal-900/30 rounded-2xl flex justify-between items-center">
+            <p className="text-xs text-slate-400">
+              <span className="text-teal-400 font-bold">Modo demonstração:</span> dados fictícios.
+              <button onClick={clearDemo} className="ml-2 text-teal-400 underline font-medium">
+                Remover exemplos
+              </button>
+            </p>
+          </div>
+        )}
+
+        <div className="flex bg-[#1a1d23] p-1 rounded-full mb-6 border border-slate-800">
+          <button
+            onClick={() => setContext('p')}
+            className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${
+              context === 'p' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'
+            }`}
+          >
+            Pessoal
+          </button>
+          <button
+            onClick={() => setContext('e')}
+            className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${
+              context === 'e' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'
+            }`}
+          >
+            Empresa
+          </button>
+        </div>
+
+        <div className="relative mb-6 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setCurrentMonth((prev) => shiftYearMonth(prev, -1))}
+            className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white hover:bg-slate-700 transition-colors"
+            aria-label="Mês anterior"
+          >
+            <ChevronDown className="rotate-90" size={20} />
+          </button>
+          <div className="relative flex-1">
+            <input
+              type="month"
+              value={currentMonth}
+              onChange={(e) => setCurrentMonth(e.target.value)}
+              className="w-full bg-[#1a1d23] border border-slate-800 text-white p-4 rounded-2xl outline-none focus:ring-2 focus:ring-teal-500 appearance-none"
+            />
+            <Calendar className="absolute right-4 top-4 text-slate-500 pointer-events-none" size={20} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCurrentMonth((prev) => shiftYearMonth(prev, 1))}
+            className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white hover:bg-slate-700 transition-colors"
+            aria-label="Próximo mês"
+          >
+            <ChevronDown className="-rotate-90" size={20} />
+          </button>
+        </div>
+
+        {activeTab === 'resumo' && (
+          <>
+            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm mb-6">
+              <p className="text-slate-500 text-xs font-bold uppercase mb-1">Total do mês</p>
+              <h2 className="text-4xl font-black text-white mb-2">{formatBRL(totalMonth)}</h2>
+              <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium mb-4">
+                <ArrowDownLeft size={14} />
+                <span>{filteredEntries.length} itens • Comparativo mensal ativo</span>
+              </div>
+              <div className="space-y-3">
+                <div className="flex justify-between text-xs text-slate-400 font-medium">
+                  <span>
+                    Restam {formatBRL(Math.max(0, limits[context] - totalMonth))} de{' '}
+                    {formatBRL(limits[context])}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-700 ${
+                      totalMonth > limits[context] ? 'bg-red-500' : 'bg-teal-500'
+                    }`}
+                    style={{
+                      width: `${limits[context] > 0 ? Math.min((totalMonth / limits[context]) * 100, 100) : 0}%`
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm">
+              <h3 className="text-white font-bold mb-6 text-center">Distribuição de Gastos</h3>
+              <div className="flex flex-col items-center mb-8">
+                <div className="relative w-64 h-64">
+                  {totalMonth > 0 && categoryTotals.length > 0 ? (
+                    <svg viewBox="0 0 32 32" className="w-full h-full transform -rotate-90">
+                      {categoryTotals.length === 1 ? (
+                        <circle cx="16" cy="16" r="16" fill={CHART_COLORS[0]} />
+                      ) : (
+                        categoryTotals.map(([cat, val], i) => {
+                          const percentage = (val / totalMonth) * 100;
+                          const cumulativePercentage =
+                            (categoryTotals.slice(0, i).reduce((acc, curr) => acc + curr[1], 0) /
+                              totalMonth) *
+                            100;
+                          const color = CHART_COLORS[i % CHART_COLORS.length];
+                          const x1 = 16 + 16 * Math.cos(Math.PI * (cumulativePercentage / 100) * 2);
+                          const y1 = 16 + 16 * Math.sin(Math.PI * (cumulativePercentage / 100) * 2);
+                          const x2 =
+                            16 +
+                            16 *
+                              Math.cos(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
+                          const y2 =
+                            16 +
+                            16 *
+                              Math.sin(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
+                          const largeArcFlag = percentage > 50 ? 1 : 0;
+                          return (
+                            <path
+                              key={cat}
+                              d={`M 16 16 L ${x1} ${y1} A 16 16 0 ${largeArcFlag} 1 ${x2} ${y2} Z`}
+                              fill={color}
+                              className="transition-all duration-300 hover:opacity-90"
+                            />
+                          );
+                        })
+                      )}
+                    </svg>
+                  ) : (
+                    <div className="w-full h-full rounded-full border-4 border-dashed border-slate-800 flex items-center justify-center text-xs text-slate-500">
+                      Sem gastos no mês
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {categoryTotals.map(([cat, val], i) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className="flex items-center gap-2 text-[11px] p-2 rounded-xl bg-slate-800/50 hover:bg-slate-700 transition-colors text-left"
+                  >
+                    <div
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }}
+                    />
+                    <span className="text-slate-400 truncate">
+                      {cat} ({totalMonth > 0 ? Math.round((val / totalMonth) * 100) : 0}%)
+                    </span>
+                    <span className="text-white font-bold ml-auto">{formatBRL(val)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'lancamentos' && (
+          <div className="space-y-3">
+            <h3 className="text-white font-bold mb-4">Lançamentos por Categoria</h3>
+            {categoryTotals.length > 0 ? (
+              categoryTotals.map(([cat]) => (
+                <div
+                  key={cat}
+                  className="bg-[#1a1d23] rounded-2xl border border-slate-800 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }))
+                    }
+                    className="w-full p-4 flex justify-between items-center text-left transition-colors hover:bg-slate-800/50"
+                  >
+                    <span className="text-white font-medium">{cat}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-slate-500">
+                        {filteredEntries.filter((e) => e.c === cat).length} itens
+                      </span>
+                      <ChevronDown
+                        className={`transition-transform duration-200 ${
+                          expandedCategories[cat] ? 'rotate-180' : ''
+                        }`}
+                        size={16}
+                      />
+                    </div>
+                  </button>
+                  {expandedCategories[cat] && (
+                    <div className="p-2 pt-0 space-y-2 bg-[#15181e] border-t border-slate-800/50">
+                      {filteredEntries
+                        .filter((e) => e.c === cat)
+                        .map((e) => (
+                          <div
+                            key={e.id}
+                            className="group flex justify-between items-center p-3 rounded-xl bg-[#0f1115] border border-slate-800/50"
+                          >
+                            <div className="flex-1">
+                              <p className="text-white text-sm font-medium">{e.i}</p>
+                              <p className="text-[10px] text-slate-500">
+                                {e.s || 'Sem local'} • {e.d}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 mr-3 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={() => handleEdit(e)}
+                                className="p-1.5 text-slate-400 hover:text-teal-400 transition-colors"
+                                aria-label="Editar"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(e.id)}
+                                className="p-1.5 text-slate-400 hover:text-red-400 transition-colors"
+                                aria-label="Excluir"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                            <p className="text-white font-bold text-sm">
+                              {formatBRL(e.q * e.p)}
+                            </p>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ))
+            ) : (
+              <p className="text-slate-500 text-xs text-center py-10">
+                Nenhum lançamento encontrado.
+              </p>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'precos' && (
+          <div className="space-y-6">
+            <div className="bg-[#1a1d23] p-
