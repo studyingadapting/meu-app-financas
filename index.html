@@ -10,7 +10,7 @@
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://unpkg.com/lucide-react"></script>
     <style>
-        body { -webkit-tap-highlight-color: transparent; background-color: #0f1115; }
+        body { -webkit-tap-highlight-color: transparent; background-color: #0f1115; margin: 0; padding: 0; }
         .hide-scrollbar::-webkit-scrollbar { display: none; }
     </style>
 </head>
@@ -19,8 +19,7 @@
 
     <script type="text/babel">
         const { useState, useMemo, useEffect } = React;
-        
-        // Componente de Ícone Simples para evitar erro de carregamento do Lucide
+
         const Icon = ({ name, size = 20, className = "" }) => {
             return <i data-lucide={name} className={className} style={{ width: size, height: size }}></i>;
         };
@@ -49,7 +48,6 @@
                         loadDemoData();
                     }
                 } catch (e) { loadDemoData(); }
-                // Inicializa ícones do Lucide
                 if (window.lucide) window.lucide.createIcons();
             }, []);
 
@@ -59,9 +57,12 @@
             }, [entries, limits, categories, activeTab, isModalOpen]);
 
             const loadDemoData = () => {
+                const now = new Date();
+                const m0 = now.toISOString().slice(0, 7);
                 setEntries([
-                    { id: 1, t: 'p', d: `${new Date().toISOString().slice(0, 7)}-05`, i: 'Arroz', q: 1, p: 25.50, c: 'Alimentação', s: 'Mercado A' },
-                    { id: 2, t: 'p', d: `${new Date().toISOString().slice(0, 7)}-10`, i: 'Gasolina', q: 1, p: 200.00, c: 'Carro', s: 'Posto Shell' },
+                    { id: 1, t: 'p', d: `${m0}-05`, i: 'Arroz', q: 1, p: 25.50, c: 'Alimentação', s: 'Mercado A' },
+                    { id: 2, t: 'p', d: `${m0}-10`, i: 'Gasolina', q: 1, p: 200.00, c: 'Carro', s: 'Posto Shell' },
+                    { id: 3, t: 'p', d: `${m0}-15`, i: 'Cinema', q: 2, p: 45.00, c: 'Lazer', s: 'Shopping' },
                 ]);
                 setIsDemo(true);
             };
@@ -106,33 +107,144 @@
                     </header>
 
                     <div className="px-5">
+                        {isDemo && (
+                            <div className="mb-6 p-4 bg-[#1a1d23] border border-teal-900/30 rounded-2xl flex justify-between items-center">
+                                <p className="text-xs text-slate-400">
+                                    <span className="text-teal-400 font-bold">Modo demonstração:</span> dados fictícios. 
+                                    <button onClick={() => {setEntries([]); setIsDemo(false);}} className="ml-2 text-teal-400 underline font-medium">Remover exemplos</button>
+                                </p>
+                            </div>
+                        )}
+
                         <div className="flex bg-[#1a1d23] p-1 rounded-full mb-6 border border-slate-800">
                             <button onClick={() => setContext('p')} className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${context === 'p' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'}`}>Pessoal</button>
                             <button onClick={() => setContext('e')} className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${context === 'e' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'}`}>Empresa</button>
                         </div>
 
+                        <div className="relative mb-6 flex gap-2">
+                            <button 
+                                onClick={() => {
+                                    const [year, month] = currentMonth.split('-');
+                                    const d = new Date(year, month - 1, 1);
+                                    d.setMonth(d.getMonth() - 1);
+                                    setCurrentMonth(d.toISOString().slice(0, 7));
+                                }}
+                                className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white"
+                            >
+                                <Icon name="chevron-left" size={20} />
+                            </button>
+                            <div className="relative flex-1">
+                                <input type="month" value={currentMonth} onChange={(e) => setCurrentMonth(e.target.value)} className="w-full bg-[#1a1d23] border border-slate-800 text-white p-4 rounded-2xl outline-none focus:ring-2 focus:ring-teal-500 appearance-none" />
+                                <Icon name="calendar" className="absolute right-4 top-4 text-slate-500" size={20} />
+                            </div>
+                            <button 
+                                onClick={() => {
+                                    const [year, month] = currentMonth.split('-');
+                                    const d = new Date(year, month - 1, 1);
+                                    d.setMonth(d.getMonth() + 1);
+                                    setCurrentMonth(d.toISOString().slice(0, 7));
+                                }}
+                                className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white"
+                            >
+                                <Icon name="chevron-right" size={20} />
+                            </button>
+                        </div>
+
                         {activeTab === 'resumo' && (
-                            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm mb-6">
-                                <p className="text-slate-500 text-xs font-bold uppercase mb-1">Total do mês</p>
-                                <h2 className="text-4xl font-black text-white mb-4">{formatBRL(totalMonth)}</h2>
-                                <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-                                    <div className="h-full bg-teal-500 transition-all" style={{ width: `${Math.min((totalMonth / limits[context]) * 100, 100)}%` }} />
+                            <div className="space-y-6">
+                                <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm">
+                                    <p className="text-slate-500 text-xs font-bold uppercase mb-1">Total do mês</p>
+                                    <h2 className="text-4xl font-black text-white mb-2">{formatBRL(totalMonth)}</h2>
+                                    <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium mb-4">
+                                        <Icon name="arrow-down-left" size={14} />
+                                        <span> {filteredEntries.length} itens • Comparativo mensal ativo</span>
+                                    </div>
+                                    <div className="space-y-3">
+                                        <div className="flex justify-between text-xs text-slate-400 font-medium">
+                                            <span>Restam {formatBRL(Math.max(0, limits[context] - totalMonth))} de {formatBRL(limits[context])}</span>
+                                        </div>
+                                        <div className="h-1 w-full bg-slate-800 rounded-full overflow-hidden">
+                                            <div className={`h-full transition-all duration-1000 ${totalMonth > limits[context] ? 'bg-red-500' : 'bg-teal-500'}`} style={{ width: `${Math.min((totalMonth / limits[context]) * 100, 100)}%` }} />
+                                        </div>
+                                    </div>
                                 </div>
-                                <p className="text-xs text-slate-400 mt-2">Limite: {formatBRL(limits[context])}</p>
+
+                                <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm">
+                                    <h3 className="text-white font-bold mb-6 text-center">Distribuição de Gastos</h3>
+                                    <div className="flex flex-col items-center mb-8">
+                                        <div className="relative w-64 h-64">
+                                            <svg viewBox="0 0 32 32" className="w-full h-full transform -rotate-90">
+                                                {categoryTotals.length > 0 ? categoryTotals.map(([cat, val], i) => {
+                                                    const percentage = (val / totalMonth) * 100;
+                                                    const cumulativePercentage = categoryTotals.slice(0, i).reduce((acc, curr) => acc + curr[1], 0) / totalMonth * 100;
+                                                    const colors = ['#ef4444', '#facc15', '#2dd4bf', '#a855f7', '#60a5fa', '#f97316', '#ec4899', '#84cc16'];
+                                                    const color = colors[i % colors.length];
+                                                    const x1 = 16 + 16 * Math.cos(Math.PI * (cumulativePercentage / 100) * 2);
+                                                    const y1 = 16 + 16 * Math.sin(Math.PI * (cumulativePercentage / 100) * 2);
+                                                    const x2 = 16 + 16 * Math.cos(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
+                                                    const y2 = 16 + 16 * Math.sin(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
+                                                    const largeArcFlag = percentage > 50 ? 1 : 0;
+                                                    return (
+                                                        <path key={cat} d={`M 16 16 L ${x1} ${y1} A 16 16 0 ${largeArcFlag} 1 ${x2} ${y2} Z`} fill={color} className="transition-all duration-500 hover:opacity-90" />
+                                                    );
+                                                }) : null}
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {categoryTotals.map(([cat, val], i) => (
+                                            <div key={cat} className="flex items-center gap-2 text-[11px] p-2 rounded-xl bg-slate-800/50 text-left">
+                                                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ['#ef4444', '#facc15', '#2dd4bf', '#a855f7', '#60a5fa', '#f97316', '#ec4899', '#84cc16'][i % 8] }} />
+                                                <span className="text-slate-400 truncate">{cat} ({Math.round((val / totalMonth) * 100)}%)</span>
+                                                <span className="text-white font-bold ml-auto">{formatBRL(val)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
                             </div>
                         )}
 
                         {activeTab === 'lancamentos' && (
                             <div className="space-y-3">
-                                {filteredEntries.map(e => (
-                                    <div key={e.id} className="bg-[#1a1d23] p-4 rounded-2xl border border-slate-800 flex justify-between items-center">
-                                        <div>
-                                            <p className="text-white font-medium">{e.i}</p>
-                                            <p className="text-[10px] text-slate-500">{e.c} • {e.s}</p>
+                                <h3 className="text-white font-bold mb-4">Lançamentos</h3>
+                                {filteredEntries.length === 0 ? (
+                                    <div className="text-center py-10 text-slate-500 text-sm">Nenhum gasto registrado.</div>
+                                ) : (
+                                    filteredEntries.map(e => (
+                                        <div 
+                                            key={e.id} 
+                                            onClick={() => { setEditingId(e.id); setFormData({ item: e.i, q: e.q, p: e.p, c: e.c, s: e.s, d: e.d }); setIsModalOpen(true); }}
+                                            className="bg-[#1a1d23] p-4 rounded-2xl border border-slate-800 flex justify-between items-center active:bg-slate-800 transition-colors cursor-pointer"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 bg-teal-500/10 rounded-full flex items-center justify-center text-teal-500">
+                                                    <Icon name="shopping-bag" size={18} />
+                                                </div>
+                                                <div className="text-left">
+                                                    <p className="text-white font-medium">{e.i}</p>
+                                                    <p className="text-[10px] text-slate-500">{e.c} • {e.s}</p>
+                                                </div>
+                                            </div>
+                                            <p className="text-white font-bold">{formatBRL(e.q * e.p)}</p>
                                         </div>
-                                        <p className="text-white font-bold">{formatBRL(e.q * e.p)}</p>
-                                    </div>
-                                ))}
+                                    ))
+                                )}
+                            </div>
+                        )}
+
+                        {activeTab === 'precos' && (
+                            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 text-center">
+                                <Icon name="trending-up" className="mx-auto mb-3 text-teal-500" size={32} />
+                                <p className="text-white font-bold">Análise de Preços</p>
+                                <p className="text-slate-500 text-xs mt-2">Histórico de variação de preços em breve.</p>
+                            </div>
+                        )}
+
+                        {activeTab === 'notas' && (
+                            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 text-center">
+                                <Icon name="qr-code" className="mx-auto mb-3 text-teal-500" size={32} />
+                                <p className="text-white font-bold">Notas Fiscais</p>
+                                <p className="text-slate-500 text-xs mt-2">Digitalização de notas via QR Code em breve.</p>
                             </div>
                         )}
                     </div>
@@ -140,7 +252,7 @@
                     <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-[#1a1d23]/90 backdrop-blur-lg border-t border-slate-800 px-6 py-3 flex justify-between items-center z-40">
                         <button onClick={() => setActiveTab('resumo')} className={`flex flex-col items-center gap-1 ${activeTab === 'resumo' ? 'text-teal-400' : 'text-slate-500'}`}><Icon name="layout-dashboard" /><span className="text-[10px] font-bold">Resumo</span></button>
                         <button onClick={() => setActiveTab('lancamentos')} className={`flex flex-col items-center gap-1 ${activeTab === 'lancamentos' ? 'text-teal-400' : 'text-slate-500'}`}><Icon name="tag" /><span className="text-[10px] font-bold">Gastos</span></button>
-                        <button onClick={() => setIsModalOpen(true)} className="-mt-12 bg-teal-500 text-white p-4 rounded-full shadow-xl active:scale-90 transition-transform"><Icon name="plus-circle" size={28} /></button>
+                        <button onClick={() => { setEditingId(null); setIsModalOpen(true); }} className="-mt-12 bg-teal-500 text-white p-4 rounded-full shadow-xl active:scale-90 transition-transform"><Icon name="plus-circle" size={28} /></button>
                         <button onClick={() => setActiveTab('precos')} className={`flex flex-col items-center gap-1 ${activeTab === 'precos' ? 'text-teal-400' : 'text-slate-500'}`}><Icon name="trending-up" /><span className="text-[10px] font-bold">Preços</span></button>
                         <button onClick={() => setActiveTab('notas')} className={`flex flex-col items-center gap-1 ${activeTab === 'notas' ? 'text-teal-400' : 'text-slate-500'}`}><Icon name="qr-code" /><span className="text-[10px] font-bold">Notas</span></button>
                     </nav>
@@ -149,8 +261,8 @@
                         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end justify-center">
                             <div className="bg-[#1a1d23] w-full max-w-md rounded-t-[32px] p-8 border-t border-slate-800">
                                 <div className="flex justify-between items-center mb-6">
-                                    <h3 className="text-xl font-bold text-white">Novo Gasto</h3>
-                                    <button onClick={() => setIsModalOpen(false)} className="p-2 bg-slate-800 rounded-full text-slate-400"><Icon name="x" /></button>
+                                    <h3 className="text-xl font-bold text-white">{editingId ? 'Editar Gasto' : 'Novo Gasto'}</h3>
+                                    <button onClick={() => { setIsModalOpen(false); setEditingId(null); }} className="p-2 bg-slate-800 rounded-full text-slate-400"><Icon name="x" /></button>
                                 </div>
                                 <form onSubmit={handleAdd} className="space-y-4">
                                     <input className="w-full p-4 bg-[#0f1115] border border-slate-800 rounded-2xl text-white outline-none" placeholder="Item" value={formData.item} onChange={e => setFormData({...formData, item: e.target.value})} required />
