@@ -1,497 +1,351 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import {
-  LayoutDashboard,
-  PlusCircle,
-  Tag,
-  QrCode,
-  TrendingUp,
-  X,
-  Calendar,
-  ArrowDownLeft,
-  ChevronDown,
-  Pencil,
-  Trash2
-} from 'lucide-react';
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gestão de Gastos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide-react"></script>
+    <style>
+        body { -webkit-tap-highlight-color: transparent; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="bg-[#0f1115]">
+    <div id="root"></div>
 
-const STORAGE_KEY = 'gestao_gastos_v2';
-const DEFAULT_CATEGORIES = ['Alimentação', 'Carro', 'Lazer', 'Material', 'Outros'];
-const DEFAULT_LIMITS = { p: 450, e: 700 };
-const CHART_COLORS = ['#ef4444', '#facc15', '#2dd4bf', '#a855f7', '#60a5fa', '#f97316', '#ec4899', '#84cc16'];
-const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    <script type="text/babel">
+        const { useState, useMemo, useEffect } = React;
+        const { 
+            LayoutDashboard, PlusCircle, Tag, QrCode, TrendingUp, 
+            X, Calendar, ArrowDownLeft, ChevronDown, Pencil, Trash2 
+        } = lucide;
 
-const getLocalYearMonth = (date = new Date()) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
-};
+        const FinanceApp = () => {
+            const [context, setContext] = useState('p'); 
+            const [currentMonth, setCurrentMonth] = useState(new Date().toISOString().slice(0, 7));
+            const [activeTab, setActiveTab] = useState('resumo');
+            const [expandedCategories, setExpandedCategories] = useState({});
+            const [entries, setEntries] = useState([]);
+            const [limits, setLimits] = useState({ p: 450, e: 700 });
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [isDemo, setIsDemo] = useState(true);
+            const [categories, setCategories] = useState(['Alimentação', 'Carro', 'Lazer', 'Material', 'Outros']);
+            const [formData, setFormData] = useState({ item: '', q: 1, p: '', c: 'Alimentação', s: '', d: new Date().toISOString().split('T')[0] });
+            const [editingId, setEditingId] = useState(null);
 
-const getLocalToday = () => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const shiftYearMonth = (ymStr, deltaMonths) => {
-  const [year, month] = ymStr.split('-').map(Number);
-  const d = new Date(year, month - 1 + deltaMonths, 1);
-  return getLocalYearMonth(d);
-};
-
-const FinanceApp = () => {
-  const [context, setContext] = useState('p');
-  const [currentMonth, setCurrentMonth] = useState(() => getLocalYearMonth());
-  const [activeTab, setActiveTab] = useState('resumo');
-  const [expandedCategories, setExpandedCategories] = useState({});
-  const [entries, setEntries] = useState([]);
-  const [limits, setLimits] = useState(DEFAULT_LIMITS);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isScanning, setIsScanning] = useState(false);
-  const [isDemo, setIsDemo] = useState(false);
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
-  const [newCatName, setNewCatName] = useState('');
-  const [formData, setFormData] = useState({
-    item: '',
-    q: 1,
-    p: '',
-    c: DEFAULT_CATEGORIES[0],
-    s: '',
-    d: getLocalToday()
-  });
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [impactCategory, setImpactCategory] = useState(null);
-  const [editingId, setEditingId] = useState(null);
-  const [selectedMonthValue, setSelectedMonthValue] = useState(null);
-
-  const loadDemoData = () => {
-    const now = new Date();
-    const m0 = getLocalYearMonth(now);
-    const m1 = getLocalYearMonth(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-    const m2 = getLocalYearMonth(new Date(now.getFullYear(), now.getMonth() - 2, 1));
-
-    const demoEntries = [
-      { id: 1, t: 'p', d: `${m0}-05`, i: 'Arroz', q: 1, p: 25.5, c: 'Alimentação', s: 'Mercado A' },
-      { id: 2, t: 'p', d: `${m0}-10`, i: 'Café', q: 2, p: 15.0, c: 'Alimentação', s: 'Mercado B' },
-      { id: 5, t: 'p', d: `${m0}-12`, i: 'Gasolina', q: 1, p: 250.0, c: 'Carro', s: 'Posto Shell' },
-      { id: 6, t: 'p', d: `${m0}-14`, i: 'Seguro Mensal', q: 1, p: 180.0, c: 'Carro', s: 'Porto Seguro' },
-      { id: 7, t: 'p', d: `${m0}-18`, i: 'Cinema', q: 2, p: 45.0, c: 'Lazer', s: 'Cinemark' },
-      { id: 101, t: 'p', d: `${m1}-02`, i: 'Revisão Geral', q: 1, p: 850.0, c: 'Carro', s: 'Oficina Premium' },
-      { id: 102, t: 'p', d: `${m1}-05`, i: 'Pneu Novo', q: 2, p: 400.0, c: 'Carro', s: 'AutoCenter' },
-      { id: 103, t: 'p', d: `${m1}-10`, i: 'Supermercado', q: 1, p: 600.0, c: 'Alimentação', s: 'Hipermercado' },
-      { id: 104, t: 'e', d: `${m1}-15`, i: 'Notebook', q: 1, p: 3500.0, c: 'Material', s: 'TechStore' },
-      { id: 105, t: 'p', d: `${m1}-20`, i: 'Jantar Especial', q: 1, p: 200.0, c: 'Lazer', s: 'Restaurante Luxo' },
-      { id: 201, t: 'p', d: `${m2}-05`, i: 'Arroz', q: 1, p: 22.0, c: 'Alimentação', s: 'Mercado A' },
-      { id: 202, t: 'p', d: `${m2}-12`, i: 'Gasolina', q: 1, p: 200.0, c: 'Carro', s: 'Posto Shell' },
-      { id: 203, t: 'p', d: `${m2}-15`, i: 'Streaming', q: 1, p: 35.0, c: 'Lazer', s: 'Netflix' },
-      { id: 204, t: 'p', d: `${m2}-20`, i: 'Lanche', q: 1, p: 30.0, c: 'Alimentação', s: 'Lanchonete' }
-    ];
-    setEntries(demoEntries);
-    setIsDemo(true);
-  };
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setEntries(Array.isArray(parsed.entries) ? parsed.entries : []);
-        setLimits(parsed.b || DEFAULT_LIMITS);
-        if (Array.isArray(parsed.cats) && parsed.cats.length > 0) {
-          setCategories(parsed.cats);
-        }
-        setIsDemo(Boolean(parsed.isDemo));
-      } else {
-        loadDemoData();
-      }
-    } catch (e) {
-      console.error('Erro ao carregar localStorage:', e);
-      loadDemoData();
-    }
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ entries, b: limits, cats: categories, isDemo })
-      );
-    } catch (e) {
-      console.error('Erro ao salvar localStorage:', e);
-    }
-  }, [entries, limits, categories, isDemo]);
-
-  const clearDemo = () => {
-    setEntries([]);
-    setIsDemo(false);
-  };
-
-  const filteredEntries = useMemo(
-    () => entries.filter((e) => e.t === context && e.d.startsWith(currentMonth)),
-    [entries, context, currentMonth]
-  );
-
-  const totalMonth = useMemo(
-    () => filteredEntries.reduce((acc, e) => acc + Number(e.q) * Number(e.p), 0),
-    [filteredEntries]
-  );
-
-  const categoryTotals = useMemo(() => {
-    const totals = {};
-    filteredEntries.forEach((e) => {
-      totals[e.c] = (totals[e.c] || 0) + Number(e.q) * Number(e.p);
-    });
-    return Object.entries(totals).sort((a, b) => b[1] - a[1]);
-  }, [filteredEntries]);
-
-  const resetForm = () => {
-    setEditingId(null);
-    setFormData({
-      item: '',
-      q: 1,
-      p: '',
-      c: categories[0] || 'Alimentação',
-      s: '',
-      d: getLocalToday()
-    });
-  };
-
-  const handleAdd = (e) => {
-    e.preventDefault();
-    const qty = parseFloat(formData.q);
-    const price = parseFloat(formData.p);
-    if (!formData.item.trim() || Number.isNaN(qty) || qty <= 0 || Number.isNaN(price) || price < 0) {
-      return;
-    }
-
-    if (editingId) {
-      setEntries((prev) =>
-        prev.map((en) =>
-          en.id === editingId
-            ? {
-                ...en,
-                i: formData.item.trim(),
-                q: qty,
-                p: price,
-                c: formData.c,
-                s: formData.s.trim(),
-                d: formData.d
-              }
-            : en
-        )
-      );
-    } else {
-      const newEntry = {
-        id: Date.now(),
-        t: context,
-        d: formData.d,
-        i: formData.item.trim(),
-        q: qty,
-        p: price,
-        c: formData.c,
-        s: formData.s.trim()
-      };
-      setEntries((prev) => [newEntry, ...prev]);
-    }
-
-    setIsDemo(false);
-    setIsModalOpen(false);
-    resetForm();
-  };
-
-  const handleScan = () => {
-    setIsScanning(true);
-    setTimeout(() => {
-      setFormData({
-        item: 'Compra NF-e Automática',
-        q: 1,
-        p: 120.5,
-        c: categories.includes('Alimentação') ? 'Alimentação' : categories[0] || 'Outros',
-        s: 'Supermercado Digital',
-        d: getLocalToday()
-      });
-      setIsScanning(false);
-    }, 1500);
-  };
-
-  const handleDelete = (id) => {
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-  };
-
-  const handleEdit = (entry) => {
-    setEditingId(entry.id);
-    setFormData({
-      item: entry.i,
-      q: entry.q,
-      p: entry.p,
-      c: entry.c,
-      s: entry.s,
-      d: entry.d
-    });
-    setIsModalOpen(true);
-  };
-
-  const handleRemoveCategory = (catToRemove) => {
-    const updated = categories.filter((c) => c !== catToRemove);
-    const fallbackCat = updated[0] || 'Outros';
-    setCategories(updated);
-    if (formData.c === catToRemove) {
-      setFormData((prev) => ({ ...prev, c: fallbackCat }));
-    }
-  };
-
-  const formatBRL = (val) =>
-    Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-  const prevMonthStr = useMemo(() => shiftYearMonth(currentMonth, -1), [currentMonth]);
-
-  return (
-    <div className="min-h-screen bg-[#0f1115] text-slate-200 font-sans pb-24 max-w-md mx-auto">
-      <header className="p-5">
-        <div className="bg-gradient-to-br from-[#0b2530] to-[#0f5a56] p-6 rounded-[24px] shadow-xl">
-          <p className="text-teal-300 text-[10px] font-bold uppercase tracking-widest mb-1">
-            Controle Financeiro
-          </p>
-          <h1 className="text-2xl font-bold text-white">Gestão de Gastos</h1>
-        </div>
-      </header>
-
-      <div className="px-5">
-        {isDemo && (
-          <div className="mb-6 p-4 bg-[#1a1d23] border border-teal-900/30 rounded-2xl flex justify-between items-center">
-            <p className="text-xs text-slate-400">
-              <span className="text-teal-400 font-bold">Modo demonstração:</span> dados fictícios.
-              <button onClick={clearDemo} className="ml-2 text-teal-400 underline font-medium">
-                Remover exemplos
-              </button>
-            </p>
-          </div>
-        )}
-
-        <div className="flex bg-[#1a1d23] p-1 rounded-full mb-6 border border-slate-800">
-          <button
-            onClick={() => setContext('p')}
-            className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${
-              context === 'p' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'
-            }`}
-          >
-            Pessoal
-          </button>
-          <button
-            onClick={() => setContext('e')}
-            className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${
-              context === 'e' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'
-            }`}
-          >
-            Empresa
-          </button>
-        </div>
-
-        <div className="relative mb-6 flex gap-2">
-          <button
-            type="button"
-            onClick={() => setCurrentMonth((prev) => shiftYearMonth(prev, -1))}
-            className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white hover:bg-slate-700 transition-colors"
-            aria-label="Mês anterior"
-          >
-            <ChevronDown className="rotate-90" size={20} />
-          </button>
-          <div className="relative flex-1">
-            <input
-              type="month"
-              value={currentMonth}
-              onChange={(e) => setCurrentMonth(e.target.value)}
-              className="w-full bg-[#1a1d23] border border-slate-800 text-white p-4 rounded-2xl outline-none focus:ring-2 focus:ring-teal-500 appearance-none"
-            />
-            <Calendar className="absolute right-4 top-4 text-slate-500 pointer-events-none" size={20} />
-          </div>
-          <button
-            type="button"
-            onClick={() => setCurrentMonth((prev) => shiftYearMonth(prev, 1))}
-            className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white hover:bg-slate-700 transition-colors"
-            aria-label="Próximo mês"
-          >
-            <ChevronDown className="-rotate-90" size={20} />
-          </button>
-        </div>
-
-        {activeTab === 'resumo' && (
-          <>
-            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm mb-6">
-              <p className="text-slate-500 text-xs font-bold uppercase mb-1">Total do mês</p>
-              <h2 className="text-4xl font-black text-white mb-2">{formatBRL(totalMonth)}</h2>
-              <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium mb-4">
-                <ArrowDownLeft size={14} />
-                <span>{filteredEntries.length} itens • Comparativo mensal ativo</span>
-              </div>
-              <div className="space-y-3">
-                <div className="flex justify-between text-xs text-slate-400 font-medium">
-                  <span>
-                    Restam {formatBRL(Math.max(0, limits[context] - totalMonth))} de{' '}
-                    {formatBRL(limits[context])}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-700 ${
-                      totalMonth > limits[context] ? 'bg-red-500' : 'bg-teal-500'
-                    }`}
-                    style={{
-                      width: `${limits[context] > 0 ? Math.min((totalMonth / limits[context]) * 100, 100) : 0}%`
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm">
-              <h3 className="text-white font-bold mb-6 text-center">Distribuição de Gastos</h3>
-              <div className="flex flex-col items-center mb-8">
-                <div className="relative w-64 h-64">
-                  {totalMonth > 0 && categoryTotals.length > 0 ? (
-                    <svg viewBox="0 0 32 32" className="w-full h-full transform -rotate-90">
-                      {categoryTotals.length === 1 ? (
-                        <circle cx="16" cy="16" r="16" fill={CHART_COLORS[0]} />
-                      ) : (
-                        categoryTotals.map(([cat, val], i) => {
-                          const percentage = (val / totalMonth) * 100;
-                          const cumulativePercentage =
-                            (categoryTotals.slice(0, i).reduce((acc, curr) => acc + curr[1], 0) /
-                              totalMonth) *
-                            100;
-                          const color = CHART_COLORS[i % CHART_COLORS.length];
-                          const x1 = 16 + 16 * Math.cos(Math.PI * (cumulativePercentage / 100) * 2);
-                          const y1 = 16 + 16 * Math.sin(Math.PI * (cumulativePercentage / 100) * 2);
-                          const x2 =
-                            16 +
-                            16 *
-                              Math.cos(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
-                          const y2 =
-                            16 +
-                            16 *
-                              Math.sin(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
-                          const largeArcFlag = percentage > 50 ? 1 : 0;
-                          return (
-                            <path
-                              key={cat}
-                              d={`M 16 16 L ${x1} ${y1} A 16 16 0 ${largeArcFlag} 1 ${x2} ${y2} Z`}
-                              fill={color}
-                              className="transition-all duration-300 hover:opacity-90"
-                            />
-                          );
-                        })
-                      )}
-                    </svg>
-                  ) : (
-                    <div className="w-full h-full rounded-full border-4 border-dashed border-slate-800 flex items-center justify-center text-xs text-slate-500">
-                      Sem gastos no mês
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {categoryTotals.map(([cat, val], i) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className="flex items-center gap-2 text-[11px] p-2 rounded-xl bg-slate-800/50 hover:bg-slate-700 transition-colors text-left"
-                  >
-                    <div
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }}
-                    />
-                    <span className="text-slate-400 truncate">
-                      {cat} ({totalMonth > 0 ? Math.round((val / totalMonth) * 100) : 0}%)
-                    </span>
-                    <span className="text-white font-bold ml-auto">{formatBRL(val)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-
-        {activeTab === 'lancamentos' && (
-          <div className="space-y-3">
-            <h3 className="text-white font-bold mb-4">Lançamentos por Categoria</h3>
-            {categoryTotals.length > 0 ? (
-              categoryTotals.map(([cat]) => (
-                <div
-                  key={cat}
-                  className="bg-[#1a1d23] rounded-2xl border border-slate-800 overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }))
+            useEffect(() => {
+                try {
+                    const saved = localStorage.getItem('gestao_gastos_v2');
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        setEntries(parsed.entries || []);
+                        setLimits(parsed.b || { p: 450, e: 700 });
+                        if (parsed.cats) setCategories(parsed.cats);
+                        setIsDemo(false);
+                    } else {
+                        loadDemoData();
                     }
-                    className="w-full p-4 flex justify-between items-center text-left transition-colors hover:bg-slate-800/50"
-                  >
-                    <span className="text-white font-medium">{cat}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500">
-                        {filteredEntries.filter((e) => e.c === cat).length} itens
-                      </span>
-                      <ChevronDown
-                        className={`transition-transform duration-200 ${
-                          expandedCategories[cat] ? 'rotate-180' : ''
-                        }`}
-                        size={16}
-                      />
-                    </div>
-                  </button>
-                  {expandedCategories[cat] && (
-                    <div className="p-2 pt-0 space-y-2 bg-[#15181e] border-t border-slate-800/50">
-                      {filteredEntries
-                        .filter((e) => e.c === cat)
-                        .map((e) => (
-                          <div
-                            key={e.id}
-                            className="group flex justify-between items-center p-3 rounded-xl bg-[#0f1115] border border-slate-800/50"
-                          >
-                            <div className="flex-1">
-                              <p className="text-white text-sm font-medium">{e.i}</p>
-                              <p className="text-[10px] text-slate-500">
-                                {e.s || 'Sem local'} • {e.d}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 mr-3 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                              <button
-                                type="button"
-                                onClick={() => handleEdit(e)}
-                                className="p-1.5 text-slate-400 hover:text-teal-400 transition-colors"
-                                aria-label="Editar"
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(e.id)}
-                                className="p-1.5 text-slate-400 hover:text-red-400 transition-colors"
-                                aria-label="Excluir"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                            <p className="text-white font-bold text-sm">
-                              {formatBRL(e.q * e.p)}
-                            </p>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="text-slate-500 text-xs text-center py-10">
-                Nenhum lançamento encontrado.
-              </p>
-            )}
-          </div>
-        )}
+                } catch (e) { loadDemoData(); }
+            }, []);
 
-        {activeTab === 'precos' && (
-          <div className="space-y-6">
-            <div className="bg-[#1a1d23] p-
+            useEffect(() => {
+                localStorage.setItem('gestao_gastos_v2', JSON.stringify({ entries, b: limits, cats: categories }));
+            }, [entries, limits, categories]);
+
+            const loadDemoData = () => {
+                const now = new Date();
+                const m0 = now.toISOString().slice(0, 7);
+                const getMonthOffset = (offset) => {
+                    const d = new Date();
+                    d.setMonth(now.getMonth() - offset);
+                    return d.toISOString().slice(0, 7);
+                };
+                const m1 = getMonthOffset(1);
+                const m2 = getMonthOffset(2);
+                setEntries([
+                    { id: 1, t: 'p', d: `${m0}-05`, i: 'Arroz', q: 1, p: 25.50, c: 'Alimentação', s: 'Mercado A' },
+                    { id: 101, t: 'p', d: `${m1}-02`, i: 'Revisão Geral', q: 1, p: 850.00, c: 'Carro', s: 'Oficina Premium' },
+                    { id: 201, t: 'p', d: `${m2}-05`, i: 'Arroz', q: 1, p: 22.00, c: 'Alimentação', s: 'Mercado A' },
+                ]);
+                setIsDemo(true);
+            };
+
+            const filteredEntries = useMemo(() => 
+                entries.filter(e => e.t === context && e.d.startsWith(currentMonth)),
+                [entries, context, currentMonth]
+            );
+
+            const totalMonth = useMemo(() => 
+                filteredEntries.reduce((acc, e) => acc + (e.q * e.p), 0),
+                [filteredEntries]
+            );
+
+            const categoryTotals = useMemo(() => {
+                const totals = {};
+                filteredEntries.forEach(e => { totals[e.c] = (totals[e.c] || 0) + (e.q * e.p); });
+                return Object.entries(totals).sort((a, b) => b[1] - a[1]);
+            }, [filteredEntries]);
+
+            const handleAdd = (e) => {
+                e.preventDefault();
+                if (editingId) {
+                    setEntries(entries.map(en => en.id === editingId ? { ...en, ...formData, q: parseFloat(formData.q), p: parseFloat(formData.p) } : en));
+                    setEditingId(null);
+                } else {
+                    setEntries([{ id: Date.now(), t: context, ...formData, q: parseFloat(formData.q), p: parseFloat(formData.p) }, ...entries]);
+                }
+                setIsModalOpen(false);
+                setFormData({ item: '', q: 1, p: '', c: categories[0], s: '', d: new Date().toISOString().split('T')[0] });
+            };
+
+            const handleDelete = (id) => setEntries(entries.filter(e => e.id !== id));
+
+            const handleEdit = (entry) => {
+                setEditingId(entry.id);
+                setFormData({ item: entry.i, q: entry.q, p: entry.p, c: entry.c, s: entry.s, d: entry.d });
+                setIsModalOpen(true);
+            };
+
+            const formatBRL = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+            return (
+                <div className="min-h-screen bg-[#0f1115] text-slate-200 font-sans pb-24 max-w-md mx-auto">
+                    <header className="p-5">
+                        <div className="bg-gradient-to-br from-[#0b2530] to-[#0f5a56] p-6 rounded-[24px] shadow-xl mb-6">
+                            <p className="text-teal-300 text-[10px] font-bold uppercase tracking-widest mb-1">Controle Financeiro</p>
+                            <h1 className="text-2xl font-bold text-white">Gestão de Gastos</h1>
+                        </div>
+                    </header>
+
+                    <div className="px-5">
+                        {isDemo && (
+                            <div className="mb-6 p-4 bg-[#1a1d23] border border-teal-900/30 rounded-2xl flex justify-between items-center">
+                                <p className="text-xs text-slate-400">
+                                    <span className="text-teal-400 font-bold">Modo demonstração:</span> dados fictícios. 
+                                    <button onClick={() => {setEntries([]); setIsDemo(false);}} className="ml-2 text-teal-400 underline font-medium">Remover exemplos</button>
+                                </p>
+                            </div>
+                        )}
+                        
+                        <div className="flex bg-[#1a1d23] p-1 rounded-full mb-6 border border-slate-800">
+                            <button onClick={() => setContext('p')} className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${context === 'p' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'}`}>Pessoal</button>
+                            <button onClick={() => setContext('e')} className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${context === 'e' ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500'}`}>Empresa</button>
+                        </div>
+
+                        <div className="relative mb-6 flex gap-2">
+                            <button 
+                                onClick={() => {
+                                    const [year, month] = currentMonth.split('-');
+                                    const d = new Date(year, month - 1, 1);
+                                    d.setMonth(d.getMonth() - 1);
+                                    setCurrentMonth(d.toISOString().slice(0, 7));
+                                }}
+                                className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white"
+                            >
+                                <ChevronDown className="rotate-90" size={20} />
+                            </button>
+                            <div className="relative flex-1">
+                                <input type="month" value={currentMonth} onChange={(e) => setCurrentMonth(e.target.value)} className="w-full bg-[#1a1d23] border border-slate-800 text-white p-4 rounded-2xl outline-none focus:ring-2 focus:ring-teal-500 appearance-none" />
+                                <Calendar className="absolute right-4 top-4 text-slate-500" size={20} />
+                            </div>
+                            <button 
+                                onClick={() => {
+                                    const [year, month] = currentMonth.split('-');
+                                    const d = new Date(year, month - 1, 1);
+                                    d.setMonth(d.getMonth() + 1);
+                                    setCurrentMonth(d.toISOString().slice(0, 7));
+                                }}
+                                className="p-3 bg-[#1a1d23] border border-slate-800 rounded-2xl text-white"
+                            >
+                                <ChevronDown className="-rotate-90" size={20} />
+                            </button>
+                        </div>
+
+                        {activeTab === 'resumo' && (
+                            <>
+                                <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm mb-6">
+                                    <p className="text-slate-500 text-xs font-bold uppercase mb-1">Total do mês</p>
+                                    <h2 className="text-4xl font-black text-white mb-2">{formatBRL(totalMonth)}</h2>
+                                    <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium mb-4">
+                                        <ArrowDownLeft size={14} />
+                                        <span> {filteredEntries.length} itens • Comparativo mensal ativo</span>
+                                    </div>
+                                    <div className="space-y-3">
+                                        <div className="flex justify-between text-xs text-slate-400 font-medium">
+                                            <span>Restam {formatBRL(Math.max(0, limits[context] - totalMonth))} de {formatBRL(limits[context])}</span>
+                                        </div>
+                                        <div className="h-1 w-full bg-slate-800 rounded-full overflow-hidden">
+                                            <div className={`h-full transition-all duration-1000 ${totalMonth > limits[context] ? 'bg-red-500' : 'bg-teal-500'}`} style={{ width: `${Math.min((totalMonth / limits[context]) * 100, 100)}%` }} />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm">
+                                    <h3 className="text-white font-bold mb-6 text-center">Distribuição de Gastos</h3>
+                                    <div className="flex flex-col items-center mb-8">
+                                        <div className="relative w-64 h-64">
+                                            <svg viewBox="0 0 32 32" className="w-full h-full transform -rotate-90">
+                                                {categoryTotals.length > 0 ? categoryTotals.map(([cat, val], i) => {
+                                                    const percentage = (val / totalMonth) * 100;
+                                                    const cumulativePercentage = categoryTotals.slice(0, i).reduce((acc, curr) => acc + curr[1], 0) / totalMonth * 100;
+                                                    const colors = ['#ef4444', '#facc15', '#2dd4bf', '#a855f7', '#60a5fa', '#f97316', '#ec4899', '#84cc16'];
+                                                    const color = colors[i % colors.length];
+                                                    const x1 = 16 + 16 * Math.cos(Math.PI * (cumulativePercentage / 100) * 2);
+                                                    const y1 = 16 + 16 * Math.sin(Math.PI * (cumulativePercentage / 100) * 2);
+                                                    const x2 = 16 + 16 * Math.cos(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
+                                                    const y2 = 16 + 16 * Math.sin(Math.PI * ((cumulativePercentage + percentage) / 100) * 2);
+                                                    const largeArcFlag = percentage > 50 ? 1 : 0;
+                                                    return (
+                                                        <path key={cat} d={`M 16 16 L ${x1} ${y1} A 16 16 0 ${largeArcFlag} 1 ${x2} ${y2} Z`} fill={color} className="transition-all duration-500 hover:opacity-90" />
+                                                    );
+                                                }) : null}
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {categoryTotals.map(([cat, val], i) => (
+                                            <div key={cat} className="flex items-center gap-2 text-[11px] p-2 rounded-xl bg-slate-800/50 text-left">
+                                                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ['#ef4444', '#facc15', '#2dd4bf', '#a855f7', '#60a5fa', '#f97316', '#ec4899', '#84cc16'][i % 8] }} />
+                                                <span className="text-slate-400 truncate">{cat} ({Math.round((val / totalMonth) * 100)}%)</span>
+                                                <span className="text-white font-bold ml-auto">{formatBRL(val)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                        {activeTab === 'lancamentos' && (
+                            <div className="space-y-3">
+                                <h3 className="text-white font-bold mb-4">Lançamentos por Categoria</h3>
+                                {categoryTotals.length > 0 ? categoryTotals.map(([cat]) => (
+                                    <div key={cat} className="bg-[#1a1d23] rounded-2xl border border-slate-800 overflow-hidden">
+                                        <button 
+                                            onClick={() => setExpandedCategories(prev => ({...prev, [cat]: !prev[cat]}))}
+                                            className="w-full p-4 flex justify-between items-center text-left transition-colors hover:bg-slate-800/50"
+                                        >
+                                            <span className="text-white font-medium">{cat}</span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs text-slate-500">{filteredEntries.filter(e => e.c === cat).length} itens</span>
+                                                <ChevronDown className={`transition-transform duration-200 ${expandedCategories[cat] ? 'rotate-180' : ''}`} size={16} />
+                                            </div>
+                                        </button>
+                                        {expandedCategories[cat] && (
+                                            <div className="p-2 pt-0 space-y-2 bg-[#15181e] border-t border-slate-800/50">
+                                                {filteredEntries.filter(e => e.c === cat).map(e => (
+                                                    <div key={e.id} className="group flex justify-between items-center p-3 rounded-xl bg-[#0f1115] border border-slate-800/50">
+                                                        <div className="flex-1">
+                                                            <p className="text-white text-sm font-medium">{e.i}</p>
+                                                            <p className="text-[10px] text-slate-500">{e.s} • {e.d}</p>
+                                                        </div>
+                                                        <div className="flex items-center gap-2 mr-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                            {e.d >= currentMonth && (
+                                                                <>
+                                                                    <button onClick={() => handleEdit(e)} className="p-1.5 text-slate-400 hover:text-teal-400 transition-colors"><Pencil size={14} /></button>
+                                                                    <button onClick={() => handleDelete(e.id)} className="p-1.5 text-slate-400 hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-white font-bold text-sm">{formatBRL(e.q * e.p)}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))} : <p className="text-slate-500 text-xs text-center py-10">Nenhum lançamento encontrado.</p>}
+                            </div>
+                        )}
+
+                        {activeTab === 'precos' && (
+                            <div className="space-y-6 animate-in fade-in duration-500">
+                                <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 shadow-sm">
+                                    <h3 className="text-white font-bold mb-4 flex items-center gap-2">
+                                        <TrendingUp size={18} className="text-teal-400" />
+                                        Análise Comparativa
+                                    </h3>
+                                    {(() => {
+                                        const prevMonth = new Date(new Date(currentMonth).setMonth(new Date(currentMonth).getMonth() - 1)).toISOString().slice(0, 7);
+                                        const prevTotal = entries.filter(e => e.t === context && e.d.startsWith(prevMonth)).reduce((acc, e) => acc + (e.q * e.p), 0);
+                                        const diff = totalMonth - prevTotal;
+                                        const perc = prevTotal > 0 ? (diff / prevTotal) * 100 : 0;
+                                        return (
+                                            <div className="p-4 bg-[#0f1115] rounded-2xl border border-slate-800">
+                                                <p className="text-slate-400 text-xs font-medium mb-1">Comparado ao mês anterior</p>
+                                                <div className="flex items-end gap-2">
+                                                    <span className="text-2xl font-black text-white">{formatBRL(diff)}</span>
+                                                    <span className={`text-xs font-bold mb-1 ${diff > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                                                        {diff > 0 ? '↑' : '↓'} {Math.abs(Math.round(perc))}%
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'notas' && (
+                            <div className="bg-[#1a1d23] p-6 rounded-[24px] border border-slate-800 text-center py-10">
+                                <QrCode className="mx-auto text-slate-600 mb-2" size={32} />
+                                <p className="text-slate-500 text-sm">Notas e Recibos em desenvolvimento</p>
+                            </div>
+                        )}
+                    </div>
+
+                    <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-[#1a1d23]/80 backdrop-blur-lg border-t border-slate-800 px-6 py-3 flex justify-between items-center z-40">
+                        <button onClick={() => setActiveTab('resumo')} className={`flex flex-col items-center gap-1 ${activeTab === 'resumo' ? 'text-teal-400' : 'text-slate-500'}`}><LayoutDashboard size={20} /><span className="text-[10px] font-bold">Resumo</span></button>
+                        <button onClick={() => setActiveTab('lancamentos')} className={`flex flex-col items-center gap-1 ${activeTab === 'lancamentos' ? 'text-teal-400' : 'text-slate-500'}`}><Tag size={20} /><span className="text-[10px] font-bold">Gastos</span></button>
+                        <button onClick={() => { setEditingId(null); setIsModalOpen(true); }} className="-mt-12 bg-teal-500 text-white p-4 rounded-full shadow-xl shadow-teal-500/20 active:scale-90 transition-transform"><PlusCircle size={28} /></button>
+                        <button onClick={() => setActiveTab('precos')} className={`flex flex-col items-center gap-1 ${activeTab === 'precos' ? 'text-teal-400' : 'text-slate-500'}`}><TrendingUp size={20} /><span className="text-[10px] font-bold">Preços</span></button>
+                        <button onClick={() => setActiveTab('notas')} className={`flex flex-col items-center gap-1 ${activeTab === 'notas' ? 'text-teal-400' : 'text-slate-500'}`}><QrCode size={20} /><span className="text-[10px] font-bold">Notas</span></button>
+                    </nav>
+
+                    {isModalOpen && (
+                        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+                            <div className="bg-[#1a1d23] w-full max-w-md rounded-t-[32px] sm:rounded-[32px] p-8 animate-in slide-in-from-bottom duration-300 border border-slate-800 max-h-[90vh] overflow-y-auto">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h3 className="text-xl font-bold text-white">{editingId ? 'Editar Gasto' : 'Cadastrar Gasto'}</h3>
+                                    <button onClick={() => { setIsModalOpen(false); setEditingId(null); }} className="p-2 bg-slate-800 rounded-full text-slate-400"><X size={20}/></button>
+                                </div>
+                                <form onSubmit={handleAdd} className="space-y-4">
+                                    <div className="grid grid-cols-3 gap-2 mb-6">
+                                        {categories.map(cat => (
+                                            <button 
+                                                key={cat}
+                                                type="button"
+                                                onClick={() => setFormData({...formData, c: cat})}
+                                                className={`py-2 px-1 rounded-xl text-[10px] font-bold transition-all border ${formData.c === cat ? 'bg-teal-500 border-teal-400 text-white' : 'bg-[#0f1115] border-slate-800 text-slate-500'}`}
+                                            >
+                                                {cat}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="space-y-4">
+                                        <input className="w-full p-4 bg-[#0f1115] border border-slate-800 rounded-2xl text-white outline-none focus:ring-2 focus:ring-teal-500" placeholder={`Item de ${formData.c}...`} value={formData.item} onChange={e => setFormData({...formData, item: e.target.value})} required />
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <input type="number" className="w-full p-4 bg-[#0f1115] border border-slate-800 rounded-2xl text-white outline-none focus:ring-2 focus:ring-teal-500" placeholder="Qtd" value={formData.q} onChange={e => setFormData({...formData, q: e.target.value})} />
+                                            <input type="number" step="0.01" className="w-full p-4 bg-[#0f1115] border border-slate-800 rounded-2xl text-white outline-none focus:ring-2 focus:ring-teal-500" placeholder="Valor Unit. R$" value={formData.p} onChange={e => setFormData({...formData, p: e.target.value})} required />
+                                        </div>
+                                        <input className="w-full p-4 bg-[#0f1115] border border-slate-800 rounded-2xl text-white outline-none focus:ring-2 focus:ring-teal-500" placeholder="Loja/Estabelecimento" value={formData.s} onChange={e => setFormData({...formData, s: e.target.value})} />
+                                        <input type="date" className="w-full p-4 bg-[#0f1115] border border-slate-800 rounded-2xl text-white outline-none focus:ring-2 focus:ring-teal-500" value={formData.d} onChange={e => setFormData({...formData, d: e.target.value})} />
+                                    </div>
+                                    <button type="submit" className="w-full py-4 bg-teal-500 text-white font-bold rounded-2xl shadow-lg shadow-teal-500/20 active:scale-95 transition-transform mt-6">
+                                        {editingId ? 'Salvar Alterações' : `Confirmar Lançamento em ${formData.c}`}
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<FinanceApp />);
+    </script>
+</body>
+</html>
